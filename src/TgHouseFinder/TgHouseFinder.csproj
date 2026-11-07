@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>dotnet-TgHouseFinder-32a9aedf-d9a9-483f-ac39-972d27ab835e</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.89" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
+    <PackageReference Include="OpenAI" Version="2.15.0" />
+    <PackageReference Include="Telegram.Bot" Version="22.10.3.3" />
+    <PackageReference Include="WTelegramClient" Version="4.4.10" />
+  </ItemGroup>
+</Project>
