@@ -18,6 +18,7 @@ public sealed class ControlBotService(
     Store store,
     IUserbot userbot,
     IPostClassifier classifier,
+    SwitchingClassifier switcher,
     IOptions<LlmOptions> llmOptions,
     ILogger<ControlBotService> log) : BackgroundService, INotifier
 {
@@ -80,6 +81,7 @@ public sealed class ControlBotService(
         new() { Command = "pause", Description = "Приостановить" },
         new() { Command = "resume", Description = "Возобновить" },
         new() { Command = "stats", Description = "Статистика" },
+        new() { Command = "model", Description = "Модель: LLM или Jev" },
         new() { Command = "help", Description = "Помощь и кнопки" },
     ];
 
@@ -98,7 +100,7 @@ public sealed class ControlBotService(
         /testlast &lt;n&gt; [чат] — прогнать последние n сообщений (из всех отслеживаемых или из одного чата)
         /rejected [n] — последние n отклонённых постов и почему (по умолчанию 10)
         /stats — статистика
-        /model — какая LLM используется
+        /model [llm | jev] — какая модель классифицирует посты, переключить LLM ↔ Jev
         """;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -358,13 +360,51 @@ public sealed class ControlBotService(
             }
 
             case "/model":
-                await Reply(chatId, "LLM: <code>" + Esc(classifier.Describe()) + "</code>\nМеняется в конфиге (Llm:*) с перезапуском.", ct);
+            {
+                if (arg.Length > 0)
+                {
+                    if (!SwitchingClassifier.TryParseKind(arg, out var kind))
+                    {
+                        await Reply(chatId, "Укажите <code>llm</code> или <code>jev</code>.", ct);
+                        break;
+                    }
+                    await Reply(chatId, SelectModel(kind), ct, ModelKeyboard());
+                    break;
+                }
+                await Reply(chatId, ModelText(), ct, ModelKeyboard());
                 break;
+            }
 
             default:
                 await Reply(chatId, "Не понял. /help", ct);
                 break;
         }
+    }
+
+    private string ModelText() =>
+        $"Сейчас посты проверяет: <b>{(switcher.Current == ClassifierKind.Jev ? "Jev" : "LLM")}</b>\n" +
+        $"<code>{Esc(classifier.Describe())}</code>\n\n" +
+        "LLM — обычная языковая модель: подробная причина, извлекает цену/комнаты/район.\n" +
+        "Jev — быстрая decision-модель TypeSafe: даёт вероятности и оценку, без цены и района." +
+        (switcher.IsAvailable(ClassifierKind.Jev) ? "" : "\n\n<i>Jev недоступен: задайте Jev:ApiKey в конфиге.</i>");
+
+    private string SelectModel(ClassifierKind kind)
+    {
+        if (!switcher.IsAvailable(kind))
+            return "⚠️ Jev не настроен: задайте <code>Jev:ApiKey</code> (и при необходимости <code>Jev:BaseUrl</code>) и перезапустите.\n\n" + ModelText();
+        switcher.Select(kind);
+        return "✅ Переключено.\n" + ModelText();
+    }
+
+    private InlineKeyboardMarkup ModelKeyboard()
+    {
+        var current = switcher.Current;
+        string Label(ClassifierKind k, string name) => (current == k ? "● " : "") + name;
+        return new InlineKeyboardMarkup(new[]
+        {
+            InlineKeyboardButton.WithCallbackData(Label(ClassifierKind.Llm, "LLM"), "md:llm"),
+            InlineKeyboardButton.WithCallbackData(Label(ClassifierKind.Jev, "Jev"), "md:jev"),
+        });
     }
 
     private async Task HandleCallback(string callbackId, Message cbMsg, string data, CancellationToken ct)
@@ -413,6 +453,13 @@ public sealed class ControlBotService(
             await _bot!.EditMessageText(cbMsg.Chat.Id, cbMsg.MessageId,
                 $"🎯 Порог: <b>{ms}</b>. Посты с оценкой ниже не присылаются.", ParseMode.Html,
                 replyMarkup: MinScoreKeyboard(ms), cancellationToken: ct);
+        }
+        else if (parts is ["md", var mdStr] && SwitchingClassifier.TryParseKind(mdStr, out var mdKind))
+        {
+            var text = SelectModel(mdKind);
+            await _bot!.AnswerCallbackQuery(callbackId, switcher.Current == mdKind ? "Готово" : "Jev не настроен", cancellationToken: ct);
+            await _bot!.EditMessageText(cbMsg.Chat.Id, cbMsg.MessageId, text, ParseMode.Html,
+                replyMarkup: ModelKeyboard(), cancellationToken: ct);
         }
         else if (parts is ["tl", var tlStr] && int.TryParse(tlStr, out var tl))
         {
