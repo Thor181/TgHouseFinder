@@ -38,8 +38,23 @@ public sealed class LlmOptions
     public int MaxConcurrency { get; set; } = 2;
 }
 
+/// <summary>TypeSafe Jev decision model (AI/ML API format: POST {BaseUrl}/decisions).</summary>
+public sealed class JevOptions
+{
+    public string BaseUrl { get; set; } = "https://api.aimlapi.com/v1";
+    public string ApiKey { get; set; } = "";
+
+    /// <summary>typesafe/jev (latest) or pinned typesafe/jev-1.14, typesafe/jev-1.13.</summary>
+    public string Model { get; set; } = "typesafe/jev";
+
+    public int TimeoutSeconds { get; set; } = 30;
+}
+
 public sealed class AppOptions
 {
+    /// <summary>Default post classifier: llm (<see cref="LlmOptions"/>) or jev (<see cref="JevOptions"/>). Can be switched in the bot with /model.</summary>
+    public string Classifier { get; set; } = "llm";
+
     public string DatabasePath { get; set; } = "tghousefinder.db";
 
     /// <summary>Posts shorter than this are skipped without calling the LLM.</summary>

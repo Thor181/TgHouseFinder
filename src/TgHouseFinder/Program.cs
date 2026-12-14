@@ -11,12 +11,16 @@ builder.Configuration.AddUserSecrets<Program>(optional: true);
 builder.Services.Configure<TelegramApiOptions>(builder.Configuration.GetSection("TelegramApi"));
 builder.Services.Configure<BotOptions>(builder.Configuration.GetSection("Bot"));
 builder.Services.Configure<LlmOptions>(builder.Configuration.GetSection("Llm"));
+builder.Services.Configure<JevOptions>(builder.Configuration.GetSection("Jev"));
 builder.Services.Configure<AppOptions>(builder.Configuration.GetSection("App"));
 
 builder.Services.AddSingleton<Store>();
 builder.Services.AddSingleton(_ => Channel.CreateBounded<IncomingPost>(
     new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.DropWrite }));
-builder.Services.AddSingleton<IPostClassifier, OpenAiCompatibleClassifier>();
+builder.Services.AddSingleton<OpenAiCompatibleClassifier>();
+builder.Services.AddSingleton<JevClassifier>();
+builder.Services.AddSingleton<SwitchingClassifier>();
+builder.Services.AddSingleton<IPostClassifier>(sp => sp.GetRequiredService<SwitchingClassifier>());
 
 builder.Services.AddSingleton<UserbotService>();
 builder.Services.AddSingleton<IUserbot>(sp => sp.GetRequiredService<UserbotService>());
